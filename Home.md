@@ -184,13 +184,23 @@ Secret requerido: `PERF_BASE_URL` (Settings → Secrets → Actions)
 
 ## 6. Resultados
 
->  **Completar con datos reales de las corridas.** Las celdas con `—` deben reemplazarse.
-
 | Escenario | p95 | p99 | Error rate | Throughput | Resultado |
 |---|---|---|---|---|---|
-| Baseline | — ms | — ms | —% | — req/s | ✅ / ❌ |
-| Carga | — ms | — ms | —% | — req/s | ✅ / ❌ |
-| Estrés | — ms | — ms | —% | — req/s | ✅ / ❌ |
+| Baseline | 3.10 ms | N/D* | 0.000% | 11 048.35 req/s | ✅ |
+| Carga | 33.08 ms | N/D* | 0.027% | 8 175.19 req/s | ✅ |
+| Estrés | 40.77 ms | N/D* | 0.105% | 11 324.49 req/s | ✅ |
+
+_\* p99 no disponible en el resumen exportado por k6 para estos escenarios._
+
+Los tres escenarios cumplen los SLO definidos (p95 ≤ 300 ms, error rate < 1%). El throughput supera ampliamente el umbral de referencia de 100 req/s en todos los casos.
+
+**Comparación vs baseline (Δ%):**
+
+| Métrica | Baseline | Carga | Δ% Carga | Estrés | Δ% Estrés |
+|---|---|---|---|---|---|
+| p95 latencia | 3.10 ms | 33.08 ms | +967% | 40.77 ms | +1 215% |
+| Error rate | 0.000% | 0.027% | — | 0.105% | — |
+| Throughput | 11 048 req/s | 8 175 req/s | -26% | 11 324 req/s | +2.5% |
 
 **Artefactos generados:**
 
@@ -209,42 +219,38 @@ _Adjuntar capturas del terminal o del reporte HTML aquí. Enlace al run de Actio
 
 ## 7. Conclusiones técnicas
 
->  **Completar con hallazgos reales.**
-
-- **Mejor desempeño:** _[Ej.: el escenario baseline cumplió todos los SLO con margen amplio.]_
-- **Punto de degradación:** _[Ej.: el sistema comenzó a superar p95 = 300 ms a partir de ~350 VUs.]_
-- **Métrica más crítica:** _[Ej.: el p99 fue el primero en superar el SLO bajo estrés.]_
-- **Cumplimiento de SLO:** _[Ej.: baseline , carga , estrés ]_
-- **Limitaciones:** _[Ej.: pruebas ejecutadas en entorno local con recursos limitados; resultados pueden mejorar en staging.]_
+- **Mejor desempeño:** El escenario baseline obtuvo el p95 más bajo (3.10 ms) y cero errores, confirmando que el sistema responde de forma óptima bajo carga mínima.
+- **Punto de degradación:** La latencia p95 sube de 3.10 ms (baseline) a 33.08 ms en carga (+967%) y 40.77 ms en estrés (+1 215%). Aunque el incremento porcentual es alto, los valores absolutos se mantienen muy por debajo del SLO de 300 ms — el sistema tiene capacidad holgada.
+- **Throughput:** El escenario de carga (0→200 VUs) tuvo el throughput más bajo (8 175 req/s), un 26% menos que el baseline, posiblemente por overhead en la fase de ramp-up. En estrés el throughput se recuperó (11 324 req/s).
+- **Cumplimiento de SLO:** baseline ✅, carga ✅, estrés ✅. Los tres escenarios cumplen p95 ≤ 300 ms y error rate < 1%.
+- **Limitaciones:** El p99 no fue registrado en los resúmenes exportados; se recomienda habilitar explícitamente `http_req_duration{p(99)}` en los thresholds de k6 para futuras corridas. Las pruebas se ejecutaron en entorno local; los resultados pueden variar en staging.
 
 ---
 
 ## 8. Mejoras propuestas
 
->  **Ajustar según los hallazgos reales.**
+Los tres escenarios cumplieron los SLO, pero se identificaron oportunidades de mejora para mayor robustez:
 
-| Problema | Mejora propuesta |
+| Observación | Mejora propuesta |
 |---|---|
-| p95 alto en carga | Revisar consultas lentas e índices en la tabla de votantes |
-| Error rate alto en estrés | Ajustar timeouts y aumentar pool de conexiones (HikariCP) |
-| Saturación en picos | Agregar circuit breaker (Resilience4j) en `/register` |
-| Latencia en DB | Revisar query plan y problemas N+1 |
-| Gate CI ausente | Configurar umbral automático: fallar si p95 > 300 ms o error rate > 1% |
+| p99 no capturado en los reportes | Agregar threshold explícito `p(99)<800` en las opciones de k6 |
+| Throughput cae 26% en carga vs baseline | Investigar overhead de ramp-up; revisar pool de conexiones (HikariCP) |
+| Error rate sube de 0% a 0.105% en estrés | Monitorear tipo de error (timeout vs 5xx); agregar circuit breaker si crece |
+| Pruebas solo en entorno local | Ejecutar en staging con especificaciones similares a producción para validar resultados |
+| Gate CI no configurado aún | Añadir threshold automático en k6 y umbral de fallo en el workflow de Actions |
 
 ---
 
 ## 9. Reflexión final
 
-> **Completar con las respuestas del equipo.**
-
 **1. ¿Qué métrica fue más sensible y por qué?**
 
-_[Respuesta aquí.]_
+La latencia p95 fue la métrica más sensible: pasó de 3.10 ms en baseline a 33.08 ms en carga, un incremento de casi 10x con solo cuadruplicar los VUs. Aunque se mantuvo dentro del SLO, la velocidad de degradación indica que el sistema es sensible al aumento de concurrencia mucho antes de llegar a su límite de errores.
 
 **2. ¿Cuál fue el principal cuello de botella y cómo lo mitigarías?**
 
-_[Respuesta aquí.]_
+El cuello de botella más visible fue el throughput bajo en el escenario de carga (8 175 req/s vs 11 048 en baseline), que sugiere contención durante la fase de ramp-up. Se mitigaría ajustando el tamaño del pool de conexiones de la base de datos (HikariCP) y evaluando si el endpoint realiza operaciones de escritura sincrónicas que puedan convertirse en asíncronas.
 
 **3. ¿Qué cambiarías del diseño para mejorar el rendimiento?**
 
-_[Respuesta aquí.]_
+Se añadiría un caché de validación para IDs de votantes ya procesados (evitar consultas redundantes a la DB), se habilitaría el p99 en los thresholds de k6 para tener visibilidad completa del percentil más crítico, y se replicaría el ambiente de pruebas en staging para que los resultados sean representativos de producción.
