@@ -213,7 +213,6 @@ Los tres escenarios cumplen los SLO definidos (p95 ≤ 300 ms, error rate < 1%).
 | `perf/results/load-report.html` | Reporte HTML carga |
 | `perf/results/stress-report.html` | Reporte HTML estrés |
 
-_Adjuntar capturas del terminal o del reporte HTML aquí. Enlace al run de Actions: [pendiente]_
 
 ---
 
